@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>星空画板</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #05070f;
+        font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      canvas { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+      #bg { z-index: 0; }
+      #draw { z-index: 1; touch-action: none; cursor: crosshair; }
+
+      .title {
+        position: fixed;
+        top: 16px;
+        left: 20px;
+        z-index: 3;
+        color: #dbeafe;
+        font-size: 15px;
+        letter-spacing: 0.22em;
+        text-shadow: 0 0 14px rgba(120, 170, 255, 0.85);
+        pointer-events: none;
+        user-select: none;
+      }
+      .hint {
+        position: fixed;
+        top: 42px;
+        left: 20px;
+        z-index: 3;
+        color: rgba(203, 213, 225, 0.55);
+        font-size: 12px;
+        line-height: 1.6;
+        pointer-events: none;
+        user-select: none;
+      }
+
+      .bar {
+        position: fixed;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        z-index: 3;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px 10px;
+        max-width: calc(100vw - 24px);
+        padding: 12px 14px;
+        border-radius: 20px;
+        background: rgba(13, 20, 38, 0.62);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        backdrop-filter: blur(12px);
+        box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+      }
+      .group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding-right: 10px;
+        border-right: 1px solid rgba(148, 163, 184, 0.18);
+      }
+      .group:last-child { border-right: 0; padding-right: 0; }
+
+      button {
+        font: inherit;
+        font-size: 13px;
+        color: #dbeafe;
+        padding: 8px 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        background: rgba(30, 41, 59, 0.75);
+        cursor: pointer;
+        transition: 0.16s;
+        white-space: nowrap;
+      }
+      button:hover { background: rgba(51, 65, 85, 0.95); transform: translateY(-1px); }
+      button:active { transform: translateY(0) scale(0.97); }
+      button.on {
+        background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+        border-color: rgba(147, 197, 253, 0.9);
+        color: #fff;
+        box-shadow: 0 0 16px rgba(96, 165, 250, 0.65);
+      }
+
+      .swatches { display: flex; gap: 5px; }
+      .sw {
+        width: 22px; height: 22px; padding: 0;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.28);
+        cursor: pointer;
+        transition: 0.16s;
+      }
+      .sw.on { border-color: #fff; transform: scale(1.18); box-shadow: 0 0 12px currentColor; }
+
+      label.size {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: rgba(203, 213, 225, 0.8);
+      }
+      input[type="range"] {
+        -webkit-appearance: none;
+        width: 96px;
+        height: 4px;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #6366f1, #38bdf8);
+        outline: none;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 15px; height: 15px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 0 10px rgba(147, 197, 253, 0.95);
+        cursor: pointer;
+      }
+      .dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: #7dd3fc;
+        box-shadow: 0 0 10px #38bdf8;
+      }
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 104px;
+        transform: translateX(-50%) translateY(8px);
+        z-index: 5;
+        padding: 9px 16px;
+        border-radius: 12px;
+        font-size: 13px;
+        color: #e0f2fe;
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid rgba(125, 211, 252, 0.45);
+        box-shadow: 0 0 22px rgba(56, 189, 248, 0.35);
+        opacity: 0;
+        pointer-events: none;
+        transition: 0.28s;
+      }
+      .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+      @media (max-width: 640px) {
+        .bar { gap: 6px; padding: 10px; border-radius: 16px; }
+        button { padding: 7px 9px; font-size: 12px; }
+        input[type="range"] { width: 70px; }
+        .hint { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="bg"></canvas>
+    <canvas id="draw"></canvas>
+
+    <div class="title">星 空 画 板</div>
+    <div class="hint">按住拖动就能画出会发光的星星 ✨<br />试试切换到「星尘」，画一片星云</div>
+
+    <div class="bar">
+      <div class="group">
+        <button id="modeStar" class="on">星点</button>
+        <button id="modeDust">星尘</button>
+        <button id="modeErase">橡皮</button>
+      </div>
+
+      <div class="group">
+        <div class="swatches" id="swatches"></div>
+      </div>
+
+      <div class="group">
+        <label class="size">
+          <span class="dot"></span>
+          <input id="size" type="range" min="3" max="40" value="10" />
+          <span id="sizeVal">10</span>
+        </label>
+      </div>
+
+      <div class="group">
+        <button id="undo">撤销</button>
+        <button id="clear">清空</button>
+        <button id="save">存图</button>
+      </div>
+
+      <div class="group">
+        <button id="cloudSave">保存作品</button>
+        <button id="cloudLoad">读取作品</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+      /* ============ 基础环境 ============ */
+      const bg = document.getElementById('bg');
+      const bctx = bg.getContext('2d');
+      const cv = document.getElementById('draw');
+      const ctx = cv.getContext('2d');
+
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+
+      const toastEl = document.getElementById('toast');
+      let toastTimer = 0;
+      function toast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1900);
+      }
+
+      /* ============ 颜色工具 ============ */
+      function hexToRgb(hex) {
+        const h = hex.replace('#', '');
+        const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(',');
+      }
+
+      /* ============ 夜空背景（星云 + 呼吸闪烁的星星 + 流星） ============ */
+      const nebula = document.createElement('canvas');
+      let bgStars = [];
+      let meteor = null;
+      let meteorNext = 1200;
+
+      function buildNebula() {
+        nebula.width = Math.floor(W * dpr);
+        nebula.height = Math.floor(H * dpr);
+        const n = nebula.getContext('2d');
+        n.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const base = n.createLinearGradient(0, 0, W, H);
+        base.addColorStop(0, '#04060e');
+        base.addColorStop(0.45, '#080e22');
+        base.addColorStop(1, '#050710');
+        n.fillStyle = base;
+        n.fillRect(0, 0, W, H);
+
+        const blobs = [
+          [0.18, 0.22, 'rgba(92, 62, 190, 0.34)'],
+          [0.78, 0.3, 'rgba(38, 118, 196, 0.3)'],
+          [0.46, 0.82, 'rgba(148, 68, 176, 0.22)'],
+          [0.9, 0.78, 'rgba(52, 92, 200, 0.2)'],
+        ];
+        const bigR = Math.max(W, H) * 0.5;
+        blobs.forEach(([bx, by, color]) => {
+          const rg = n.createRadialGradient(bx * W, by * H, 0, bx * W, by * H, bigR);
+          rg.addColorStop(0, color);
+          rg.addColorStop(1, 'rgba(0,0,0,0)');
+          n.fillStyle = rg;
+          n.fillRect(0, 0, W, H);
+        });
+
+        // 银河带
+        n.save();
+        n.translate(W * 0.5, H * 0.55);
+        n.rotate(-0.42);
+        const band = n.createLinearGradient(0, -H * 0.16, 0, H * 0.16);
+        band.addColorStop(0, 'rgba(120, 160, 255, 0)');
+        band.addColorStop(0.5, 'rgba(150, 180, 255, 0.07)');
+        band.addColorStop(1, 'rgba(120, 160, 255, 0)');
+        n.fillStyle = band;
+        n.fillRect(-W, -H * 0.16, W * 2, H * 0.32);
+        n.restore();
+      }
+
+      function buildBgStars() {
+        const count = Math.round(Math.min(260, Math.max(110, (W * H) / 7000)));
+        const tints = ['255,255,255', '201,225,255', '255,231,199', '214,196,255', '191,240,255'];
+        bgStars = [];
+        for (let i = 0; i < count; i++) {
+          const big = Math.random() < 0.06;
+          bgStars.push({
+            x: Math.random() * W,
+            y: Math.random() * H,
+            r: big ? 1.5 + Math.random() * 1.4 : 0.4 + Math.random() * 0.9,
+            c: tints[(Math.random() * tints.length) | 0],
+            ph: Math.random() * Math.PI * 2,
+            sp: 0.6 + Math.random() * 2.2,
+            big,
+          });
+        }
+      }
+
+      function drawMeteor(dt) {
+        if (!meteor && (meteorNext -= dt) <= 0) {
+          meteorNext = 2600 + Math.random() * 4200;
+          const fromLeft = Math.random() < 0.5;
+          meteor = {
+            x: fromLeft ? -40 : W + 40,
+            y: Math.random() * H * 0.55,
+            vx: (fromLeft ? 1 : -1) * (0.55 + Math.random() * 0.35),
+            vy: 0.28 + Math.random() * 0.28,
+            life: 1,
+            speed: 0.7 + Math.random() * 0.5,
+            len: 90 + Math.random() * 120,
+          };
+        }
+        if (!meteor) return;
+        meteor.x += meteor.vx * meteor.speed * dt;
+        meteor.y += meteor.vy * meteor.speed * dt;
+        meteor.life -= dt / 2600;
+        const tailX = meteor.x - meteor.vx * meteor.len;
+        const tailY = meteor.y - meteor.vy * meteor.len;
+        const g = bctx.createLinearGradient(meteor.x, meteor.y, tailX, tailY);
+        g.addColorStop(0, 'rgba(255,255,255,' + Math.max(0, meteor.life) * 0.95 + ')');
+        g.addColorStop(1, 'rgba(140,190,255,0)');
+        bctx.strokeStyle = g;
+        bctx.lineWidth = 1.8;
+        bctx.lineCap = 'round';
+        bctx.beginPath();
+        bctx.moveTo(meteor.x, meteor.y);
+        bctx.lineTo(tailX, tailY);
+        bctx.stroke();
+        if (meteor.life <= 0 || meteor.x < -200 || meteor.x > W + 200 || meteor.y > H + 100) meteor = null;
+      }
+
+      let lastT = performance.now();
+      function renderBg(now) {
+        const dt = Math.min(60, now - lastT);
+        lastT = now;
+        const t = now / 1000;
+
+        bctx.setTransform(1, 0, 0, 1, 0, 0);
+        bctx.clearRect(0, 0, bg.width, bg.height);
+        bctx.drawImage(nebula, 0, 0);
+        bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        for (const s of bgStars) {
+          const a = 0.28 + 0.72 * Math.abs(Math.sin(s.ph + t * s.sp));
+          const r = s.r * (0.75 + 0.5 * a);
+          bctx.fillStyle = 'rgba(' + s.c + ',' + a.toFixed(3) + ')';
+          bctx.beginPath();
+          bctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+          bctx.fill();
+          if (s.big) {
+            const gl = bctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r * 7);
+            gl.addColorStop(0, 'rgba(' + s.c + ',' + (a * 0.32).toFixed(3) + ')');
+            gl.addColorStop(1, 'rgba(' + s.c + ',0)');
+            bctx.fillStyle = gl;
+            bctx.beginPath();
+            bctx.arc(s.x, s.y, r * 7, 0, Math.PI * 2);
+            bctx.fill();
+          }
+        }
+
+        drawMeteor(dt);
+        requestAnimationFrame(renderBg);
+      }
+
+      /* ============ 画布笔刷 ============ */
+      let mode = 'star'; // star | dust | erase
+      let color = '#9ecbff';
+      let size = 10;
+      const strokes = []; // { mode, size, rgb, points:[{x,y}] }
+
+      function stampStar(x, y, r, rgb) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.3, 'rgba(' + rgb + ',0.95)');
+        g.addColorStop(0.62, 'rgba(' + rgb + ',0.35)');
+        g.addColorStop(1, 'rgba(' + rgb + ',0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 十字星芒
+        if (r >= 9) {
+          const cr = r * 1.7;
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.lineWidth = Math.max(0.7, r * 0.07);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x - cr, y);
+          ctx.lineTo(x + cr, y);
+          ctx.moveTo(x, y - cr);
+          ctx.lineTo(x, y + cr);
+          ctx.stroke();
+        }
+        // 亮核
+        ctx.fillStyle = 'rgba(255,255,255,0.96)';
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(0.9, r * 0.16), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function stamp(x, y, st) {
+        if (st.mode === 'erase') {
+          ctx.globalCompositeOperation = 'destination-out';
+          ctx.fillStyle = '#000';
+          ctx.beginPath();
+          ctx.arc(x, y, st.size * 1.15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+          return;
+        }
+        if (st.mode === 'dust') {
+          ctx.globalCompositeOperation = 'lighter';
+          const r = st.size * 2.4;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, 'rgba(' + st.rgb + ',0.11)');
+          g.addColorStop(0.45, 'rgba(' + st.rgb + ',0.05)');
+          g.addColorStop(1, 'rgba(' + st.rgb + ',0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+          return;
+        }
+        stampStar(x, y, st.size, st.rgb);
+      }
+
+      function stampSegment(st, x0, y0, x1, y1) {
+        const dist = Math.hypot(x1 - x0, y1 - y0);
+        const step = st.mode === 'dust' ? 2.2 : st.mode === 'erase' ? 3 : Math.max(7, st.size * 1.5);
+        const n = Math.max(1, Math.ceil(dist / step));
+        for (let i = 1; i <= n; i++) {
+          const k = i / n;
+          stamp(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, st);
+        }
+      }
+
+      function renderStroke(st) {
+        const p = st.points;
+        if (!p.length) return;
+        stamp(p[0].x, p[0].y, st);
+        for (let i = 1; i < p.length; i++) stampSegment(st, p[i - 1].x, p[i - 1].y, p[i].x, p[i].y);
+      }
+
+      function redraw() {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        for (const st of strokes) renderStroke(st);
+      }
+
+      /* ============ 指针交互 ============ */
+      let painting = false;
+      let current = null;
+      let last = null;
+
+      function pos(e) {
+        return { x: e.clientX, y: e.clientY };
+      }
+
+      cv.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        cv.setPointerCapture(e.pointerId);
+        painting = true;
+        const p = pos(e);
+        current = { mode, size, rgb: hexToRgb(color), points: [p] };
+        strokes.push(current);
+        stamp(p.x, p.y, current);
+        last = p;
+      });
+
+      cv.addEventListener('pointermove', (e) => {
+        if (!painting || !current) return;
+        const p = pos(e);
+        stampSegment(current, last.x, last.y, p.x, p.y);
+        current.points.push(p);
+        last = p;
+      });
+
+      function endStroke() {
+        if (!painting) return;
+        painting = false;
+        current = null;
+        last = null;
+        if (strokes.length > 400) strokes.splice(0, strokes.length - 400);
+      }
+      cv.addEventListener('pointerup', endStroke);
+      cv.addEventListener('pointercancel', endStroke);
+      cv.addEventListener('pointerleave', endStroke);
+
+      /* ============ 界面控件 ============ */
+      const modeBtns = {
+        star: document.getElementById('modeStar'),
+        dust: document.getElementById('modeDust'),
+        erase: document.getElementById('modeErase'),
+      };
+      function setMode(m) {
+        mode = m;
+        Object.keys(modeBtns).forEach((k) => modeBtns[k].classList.toggle('on', k === m));
+      }
+      Object.keys(modeBtns).forEach((k) => modeBtns[k].addEventListener('click', () => setMode(k)));
+
+      const palette = ['#9ecbff', '#ffffff', '#ffd6f2', '#c4b5fd', '#8ef0ff', '#ffe9a8'];
+      const swWrap = document.getElementById('swatches');
+      palette.forEach((c, i) => {
+        const b = document.createElement('button');
+        b.className = 'sw' + (i === 0 ? ' on' : '');
+        b.style.background = c;
+        b.style.color = c;
+        b.title = c;
+        b.addEventListener('click', () => {
+          color = c;
+          swWrap.querySelectorAll('.sw').forEach((el) => el.classList.remove('on'));
+          b.classList.add('on');
+          if (mode === 'erase') setMode('star');
+        });
+        swWrap.appendChild(b);
+      });
+
+      const sizeInput = document.getElementById('size');
+      const sizeVal = document.getElementById('sizeVal');
+      sizeInput.addEventListener('input', () => {
+        size = Number(sizeInput.value);
+        sizeVal.textContent = size;
+      });
+
+      document.getElementById('undo').addEventListener('click', () => {
+        if (!strokes.length) return toast('还没有画东西哦');
+        strokes.pop();
+        redraw();
+      });
+
+      document.getElementById('clear').addEventListener('click', () => {
+        if (!strokes.length) return;
+        strokes.length = 0;
+        redraw();
+        toast('画布已清空 ✨');
+      });
+
+      document.getElementById('save').addEventListener('click', () => {
+        const out = document.createElement('canvas');
+        out.width = bg.width;
+        out.height = bg.height;
+        const c = out.getContext('2d');
+        c.drawImage(bg, 0, 0);
+        c.drawImage(cv, 0, 0);
+        const a = document.createElement('a');
+        a.download = 'starry-' + Date.now() + '.png';
+        a.href = out.toDataURL('image/png');
+        a.click();
+        toast('图片已保存到下载文件夹');
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          document.getElementById('undo').click();
+        }
+      });
+
+      /* ============ 云端保存（项目 KV 接口） ============ */
+      const PROJECT_ID = (location.pathname.match(/\/api\/preview\/([^/]+)/) || [])[1] || '';
+      const LOCAL_KEY = 'star-canvas:artwork';
+
+      function packStrokes() {
+        const out = [];
+        let budget = 1600;
+        for (let i = strokes.length - 1; i >= 0; i--) {
+          const s = strokes[i];
+          const flat = [];
+          for (const p of s.points) flat.push(Math.round(p.x), Math.round(p.y));
+          if (flat.length > budget) {
+            const keep = Math.max(2, budget - (budget % 2));
+            out.unshift({ m: s.mode === 'erase' ? 2 : s.mode === 'dust' ? 1 : 0, s: Math.round(s.size), c: s.rgb, p: flat.slice(0, keep) });
+            break;
+          }
+          budget -= flat.length;
+          out.unshift({ m: s.mode === 'erase' ? 2 : s.mode === 'dust' ? 1 : 0, s: Math.round(s.size), c: s.rgb, p: flat });
+          if (budget <= 0) break;
+        }
+        return out;
+      }
+
+      function unpackStrokes(list) {
+        if (!Array.isArray(list)) return [];
+        return list.map((item) => {
+          const pts = [];
+          const p = Array.isArray(item.p) ? item.p : [];
+          for (let i = 0; i + 1 < p.length; i += 2) pts.push({ x: p[i], y: p[i + 1] });
+          return {
+            mode: item.m === 2 ? 'erase' : item.m === 1 ? 'dust' : 'star',
+            size: item.s || 10,
+            rgb: item.c || '158,203,255',
+            points: pts,
+          };
+        });
+      }
+
+      document.getElementById('cloudSave').addEventListener('click', async () => {
+        if (!strokes.length) return toast('先画点什么再保存吧');
+        const value = { strokes: packStrokes(), w: Math.round(W), h: Math.round(H), at: Date.now() };
+        if (!PROJECT_ID) {
+          try {
+            localStorage.setItem(LOCAL_KEY, JSON.stringify(value));
+            toast('已保存到本机浏览器 💾');
+          } catch (err) {
+            toast('保存失败：' + err.message);
+          }
+          return;
+        }
+        try {
+          const res = await fetch('/api/projects/' + PROJECT_ID + '/kv', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: 'artwork', value: value }),
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          toast('已存到云端 ☁');
+        } catch (err) {
+          toast('保存失败：' + err.message);
+        }
+      });
+
+      document.getElementById('cloudLoad').addEventListener('click', async () => {
+        if (!PROJECT_ID) {
+          try {
+            const raw = localStorage.getItem(LOCAL_KEY);
+            const value = raw ? JSON.parse(raw) : null;
+            const list = value && value.strokes;
+            if (!list || !list.length) return toast('还没有保存的作品');
+            strokes.length = 0;
+            unpackStrokes(list).forEach((s) => strokes.push(s));
+            redraw();
+            toast('已读取上次保存的作品 ✨');
+          } catch (err) {
+            toast('读取失败：' + err.message);
+          }
+          return;
+        }
+        try {
+          const res = await fetch('/api/projects/' + PROJECT_ID + '/kv?key=artwork');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const json = await res.json();
+          const data = json && json.data;
+          const value = (data && (data.value || (data.item && data.item.value) || data.item)) || null;
+          const list = value && value.strokes;
+          if (!list || !list.length) return toast('云端还没有作品');
+          strokes.length = 0;
+          unpackStrokes(list).forEach((s) => strokes.push(s));
+          redraw();
+          toast('已取回上一次的作品 ✨');
+        } catch (err) {
+          toast('读取失败：' + err.message);
+        }
+      });
+
+      /* ============ 尺寸变化 ============ */
+      let resizeTimer = 0;
+      function resize() {
+        W = window.innerWidth;
+        H = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        [bg, cv].forEach((c) => {
+          c.width = Math.floor(W * dpr);
+          c.height = Math.floor(H * dpr);
+        });
+        buildNebula();
+        buildBgStars();
+        redraw();
+      }
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(resize, 120);
+      });
+
+      resize();
+      requestAnimationFrame(renderBg);
+    </script>
+  </body>
+</html>
