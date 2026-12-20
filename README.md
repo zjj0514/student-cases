@@ -2,6 +2,12 @@
 
 两个学生 HTML 作品的静态展示版，可直接部署到 GitHub Pages。
 
+## 在线访问
+
+- 展示首页：https://zjj0514.github.io/student-cases/
+- 我的错题本：https://zjj0514.github.io/student-cases/mistake-book.html
+- 星空画板：https://zjj0514.github.io/student-cases/star-canvas.html
+
 ## 页面
 
 - [展示首页](index.html)
